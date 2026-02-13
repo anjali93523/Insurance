@@ -1,78 +1,180 @@
-import axiosInstance from './axiosInstance.js';
-import { dummyClaims } from '../utils/dummyData.js';
+import axiosInstance from './axiosInstance';
 
+// ============================================
+// Dummy Data Mode - Set to false when backend is ready
+// ============================================
 const USE_DUMMY_DATA = true;
+
+// Dummy claims data
+let dummyClaims = [
+  {
+    id: 1,
+    claimNumber: 'CLM1001',
+    policyId: 1,
+    policyNumber: 'POL1001',
+    policyType: 'Health',
+    userId: 2,
+    username: 'user',
+    description: 'Hospital admission for surgery',
+    claimAmount: 15000.0,
+    status: 'PENDING',
+    submissionDate: '2024-01-15T10:30:00',
+    processedDate: null,
+    remarks: ''
+  }
+];
+
+// Helper to simulate API delay
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-let claims = [...dummyClaims];
+// ============================================
+// GET /api/claims - Get all claims (Admin)
+// ============================================
+export const getAllClaims = async () => {
+  if (USE_DUMMY_DATA) {
+    await delay(300);
+    return [...dummyClaims];
+  }
+  
+  const response = await axiosInstance.get('/api/claims');
+  return response.data;
+};
 
-export const claimApi = {
-  async getAllClaims() {
-    if (USE_DUMMY_DATA) {
-      await delay(500);
-      return claims;
+// ============================================
+// GET /api/claims/{id} - Get claim by ID
+// ============================================
+export const getClaimById = async (id) => {
+  if (USE_DUMMY_DATA) {
+    await delay(200);
+    const claim = dummyClaims.find(c => c.id === parseInt(id));
+    if (!claim) {
+      throw new Error('Claim not found');
     }
-    
-    const response = await axiosInstance.get('/api/claims');
-    return response.data;
-  },
+    return claim;
+  }
+  
+  const response = await axiosInstance.get(`/api/claims/${id}`);
+  return response.data;
+};
 
-  async getUserClaims(userId) {
-    if (USE_DUMMY_DATA) {
-      await delay(500);
-      return claims.filter(c => c.userId === userId);
-    }
-    
-    const response = await axiosInstance.get(`/api/claims?userId=${userId}`);
-    return response.data;
-  },
+// ============================================
+// GET /api/claims/user/{userId} - Get user's claims
+// ============================================
+export const getClaimsByUserId = async (userId) => {
+  if (USE_DUMMY_DATA) {
+    await delay(300);
+    return dummyClaims.filter(c => c.userId === parseInt(userId) || c.userId === userId);
+  }
+  
+  const response = await axiosInstance.get(`/api/claims/user/${userId}`);
+  return response.data;
+};
 
-  async getClaimById(id) {
-    if (USE_DUMMY_DATA) {
-      await delay(300);
-      const claim = claims.find(c => c.id === id);
-      if (!claim) throw new Error('Claim not found');
-      return claim;
-    }
-    
-    const response = await axiosInstance.get(`/api/claims/${id}`);
-    return response.data;
-  },
+// ============================================
+// POST /api/claims - Submit new claim
+// ============================================
+export const submitClaim = async (claimData) => {
+  if (USE_DUMMY_DATA) {
+    await delay(400);
+    const newClaim = {
+      id: Date.now(),
+      claimNumber: `CLM${Date.now()}`,
+      policyId: claimData.policyId,
+      policyNumber: claimData.policyNumber || `POL${claimData.policyId}`,
+      policyType: claimData.policyType || 'General',
+      userId: claimData.userId,
+      username: claimData.username || 'user',
+      description: claimData.description,
+      claimAmount: parseFloat(claimData.claimAmount),
+      status: 'PENDING',
+      submissionDate: new Date().toISOString(),
+      processedDate: null,
+      remarks: ''
+    };
+    dummyClaims.push(newClaim);
+    return newClaim;
+  }
+  
+  const response = await axiosInstance.post('/api/claims', claimData);
+  return response.data;
+};
 
-  async submitClaim(data) {
-    if (USE_DUMMY_DATA) {
-      await delay(800);
-      const newClaim = {
-        id: `c${Date.now()}`,
-        ...data,
-        status: 'PENDING',
-        submittedAt: new Date().toISOString(),
-      };
-      claims.push(newClaim);
-      return newClaim;
+// ============================================
+// PUT /api/claims/{id} - Update claim
+// ============================================
+export const updateClaim = async (id, claimData) => {
+  if (USE_DUMMY_DATA) {
+    await delay(400);
+    const index = dummyClaims.findIndex(c => c.id === parseInt(id));
+    if (index === -1) {
+      throw new Error('Claim not found');
     }
-    
-    const response = await axiosInstance.post('/api/claims', data);
-    return response.data;
-  },
+    dummyClaims[index] = {
+      ...dummyClaims[index],
+      ...claimData
+    };
+    return dummyClaims[index];
+  }
+  
+  const response = await axiosInstance.put(`/api/claims/${id}`, claimData);
+  return response.data;
+};
 
-  async processClaim(id, status) {
-    if (USE_DUMMY_DATA) {
-      await delay(500);
-      const index = claims.findIndex(c => c.id === id);
-      if (index === -1) throw new Error('Claim not found');
-      
-      claims[index] = {
-        ...claims[index],
-        status,
-        processedAt: new Date().toISOString(),
-      };
-      return claims[index];
+// ============================================
+// PUT /api/claims/{id}/process - Approve/Reject claim (Admin)
+// ============================================
+export const processClaim = async (id, status, remarks = '') => {
+  if (USE_DUMMY_DATA) {
+    await delay(400);
+    const index = dummyClaims.findIndex(c => c.id === parseInt(id));
+    if (index === -1) {
+      throw new Error('Claim not found');
     }
-    
-    const response = await axiosInstance.put(`/api/claims/${id}`, { status });
-    return response.data;
-  },
+    dummyClaims[index] = {
+      ...dummyClaims[index],
+      status: status, // 'APPROVED' or 'REJECTED'
+      processedDate: new Date().toISOString(),
+      remarks: remarks
+    };
+    return dummyClaims[index];
+  }
+  
+  const response = await axiosInstance.put(`/api/claims/${id}/process`, {
+    status,
+    remarks
+  });
+  return response.data;
+};
+
+// ============================================
+// DELETE /api/claims/{id} - Delete claim
+// ============================================
+export const deleteClaim = async (id) => {
+  if (USE_DUMMY_DATA) {
+    await delay(300);
+    const index = dummyClaims.findIndex(c => c.id === parseInt(id));
+    if (index === -1) {
+      throw new Error('Claim not found');
+    }
+    dummyClaims.splice(index, 1);
+    return true;
+  }
+  
+  await axiosInstance.delete(`/api/claims/${id}`);
+  return true;
+};
+
+// ============================================
+// Export all functions as default object too
+// ============================================
+const claimApi = {
+  getAllClaims,
+  getClaimById,
+  getClaimsByUserId,
+  submitClaim,
+  updateClaim,
+  processClaim,
+  deleteClaim
 };
 
 export default claimApi;

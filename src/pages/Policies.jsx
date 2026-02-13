@@ -1,89 +1,113 @@
-import { useState, useEffect } from 'react';
-import { Search, Filter, Shield, Loader2 } from 'lucide-react';
-import { policyApi } from '../api/policyApi.js';
-import { useAuth } from '../context/AuthContext.jsx';
-import { useNotifications } from '../context/NotificationContext.jsx';
-import { PolicyCard } from '../components/PolicyCard.jsx';
-import { PaymentModal } from '../components/PaymentModal.jsx';
+import React, { useState, useEffect } from 'react';
+import { Search, Filter, Shield } from 'lucide-react';
+import PolicyCard from '../components/PolicyCard';
+import PaymentModal from '../components/PaymentModal';
+import { getAvailablePolicies, purchasePolicy } from '../api/policyApi';
+import { useAuth } from '../context/AuthContext';
+import { useNotification } from '../context/NotificationContext';
+import { initiatePayment, updatePaymentStatus } from '../api/paymentApi';
 
-export function Policies() {
+const Policies = () => {
   const { user } = useAuth();
-  const { addNotification } = useNotifications();
-  
+  const { addNotification } = useNotification();
   const [policies, setPolicies] = useState([]);
-  const [userPolicies, setUserPolicies] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedType, setSelectedType] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('All');
   const [selectedPolicy, setSelectedPolicy] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-
-  const policyTypes = ['all', 'Health Insurance', 'Life Insurance', 'Auto Insurance', 'Home Insurance', 'Travel Insurance'];
-  const userId = user?.id || user?.username || '2';
+  const [currentPaymentId, setCurrentPaymentId] = useState(null);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [allPolicies, myPolicies] = await Promise.all([
-          policyApi.getAllPolicies(),
-          policyApi.getUserPolicies(userId),
-        ]);
-        setPolicies(allPolicies);
-        setUserPolicies(myPolicies);
-      } catch (error) {
-        console.error('Failed to fetch policies:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
+    loadPolicies();
+  }, []);
 
-    fetchData();
-  }, [userId]);
-
-  const filteredPolicies = policies.filter(policy => {
-    const matchesSearch = policy.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         policy.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = selectedType === 'all' || policy.type === selectedType;
-    return matchesSearch && matchesType;
-  });
-
-  const isPurchased = (policyId) => {
-    return userPolicies.some(up => up.policyId === policyId && up.isActive);
+  const loadPolicies = async () => {
+    try {
+      setLoading(true);
+      const data = await getAvailablePolicies();
+      setPolicies(data);
+    } catch (error) {
+      console.error('Error loading policies:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handlePurchase = (policy) => {
+  const handleBuyClick = (policy) => {
     setSelectedPolicy(policy);
+    setCurrentPaymentId(null);
     setShowPaymentModal(true);
   };
 
-  const handlePaymentComplete = async (success) => {
-    if (success && selectedPolicy) {
-      try {
-        const result = await policyApi.purchasePolicy(userId, selectedPolicy.id);
-        setUserPolicies(prev => [...prev, result.userPolicy]);
-        await addNotification({
-          title: 'Policy Purchased!',
-          message: `You have successfully purchased ${selectedPolicy.name}. Your coverage is now active.`,
-          type: 'success',
-        });
-      } catch (error) {
-        console.error('Purchase failed:', error);
-      }
-    } else if (!success) {
-      await addNotification({
-        title: 'Payment Failed',
-        message: 'Your payment could not be processed. Please try again.',
-        type: 'error',
+  const handlePaymentInitiated = async () => {
+    if (!selectedPolicy || !user) return;
+
+    try {
+      const userId = user.id || user.username || 1;
+      const payment = await initiatePayment({
+        userId: parseInt(userId),
+        policyNumber: selectedPolicy.policyNumber,
+        amount: selectedPolicy.premiumAmount
       });
+      setCurrentPaymentId(payment.id);
+    } catch (error) {
+      console.error('Error initiating payment:', error);
     }
-    setShowPaymentModal(false);
-    setSelectedPolicy(null);
   };
 
-  if (isLoading) {
+  const handlePaymentComplete = async (paymentStatus) => {
+    if (!selectedPolicy || !user) return;
+
+    try {
+      const userId = user.id || user.username || 1;
+      const paymentResult = paymentStatus ? 'SUCCESS' : 'FAILED';
+
+      if (currentPaymentId) {
+        await updatePaymentStatus(currentPaymentId, paymentResult);
+      }
+
+      await purchasePolicy(selectedPolicy.id, userId, paymentResult);
+
+      if (paymentResult === 'SUCCESS') {
+        addNotification({
+          title: 'Policy Purchased!',
+          message: `You have successfully purchased ${selectedPolicy.name || selectedPolicy.policyType} policy.`,
+          type: 'SUCCESS'
+        });
+      } else {
+        addNotification({
+          title: 'Payment Failed',
+          message: 'Your payment could not be processed. Please try again.',
+          type: 'ERROR'
+        });
+      }
+    } catch (error) {
+      console.error('Error purchasing policy:', error);
+    }
+
+    setShowPaymentModal(false);
+    setSelectedPolicy(null);
+    setCurrentPaymentId(null);
+  };
+
+  const policyTypes = ['All', 'Health', 'Life', 'Vehicle', 'Home', 'Travel'];
+
+  const filteredPolicies = policies.filter((policy) => {
+    const matchesSearch = 
+      policy.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      policy.policyType?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      policy.description?.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesType = typeFilter === 'All' || policy.policyType === typeFilter;
+    
+    return matchesSearch && matchesType;
+  });
+
+  if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 text-indigo-600 animate-spin" />
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
       </div>
     );
   }
@@ -91,61 +115,55 @@ export function Policies() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Insurance Policies</h1>
-          <p className="text-gray-500">Browse and purchase insurance plans that suit your needs</p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Browse Policies</h1>
+        <p className="text-gray-600">Find the perfect insurance coverage for your needs</p>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
-        <div className="flex flex-col lg:flex-row gap-4">
-          {/* Search */}
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search policies..."
-              className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-            />
-          </div>
-
-          {/* Type filter */}
-          <div className="flex items-center gap-2">
-            <Filter className="h-5 w-5 text-gray-400" />
-            <select
-              value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
-              className="px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white"
-            >
-              {policyTypes.map(type => (
-                <option key={type} value={type}>
-                  {type === 'all' ? 'All Types' : type}
-                </option>
-              ))}
-            </select>
-          </div>
+      {/* Search and Filter */}
+      <div className="flex flex-col sm:flex-row gap-4">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+          <input
+            type="text"
+            placeholder="Search policies..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <Filter className="w-5 h-5 text-gray-400" />
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          >
+            {policyTypes.map((type) => (
+              <option key={type} value={type}>{type}</option>
+            ))}
+          </select>
         </div>
       </div>
 
       {/* Policies Grid */}
       {filteredPolicies.length === 0 ? (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
-          <Shield className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">No policies found</h3>
-          <p className="text-gray-500">Try adjusting your search or filter criteria</p>
+        <div className="bg-white rounded-xl shadow-lg p-12 text-center">
+          <Shield className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-gray-900 mb-2">No Policies Found</h3>
+          <p className="text-gray-600">
+            {searchTerm || typeFilter !== 'All'
+              ? 'Try adjusting your search or filter criteria.'
+              : 'No policies are currently available.'}
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredPolicies.map(policy => (
+          {filteredPolicies.map((policy) => (
             <PolicyCard
               key={policy.id}
               policy={policy}
-              isPurchased={isPurchased(policy.id)}
-              onPurchase={() => handlePurchase(policy)}
+              onPurchase={() => handleBuyClick(policy)}
             />
           ))}
         </div>
@@ -154,12 +172,16 @@ export function Policies() {
       {/* Payment Modal */}
       <PaymentModal
         isOpen={showPaymentModal}
-        onClose={() => setShowPaymentModal(false)}
+        onClose={() => {
+          setShowPaymentModal(false);
+          setSelectedPolicy(null);
+        }}
         policy={selectedPolicy}
+        onPaymentInitiated={handlePaymentInitiated}
         onPaymentComplete={handlePaymentComplete}
       />
     </div>
   );
-}
+};
 
 export default Policies;

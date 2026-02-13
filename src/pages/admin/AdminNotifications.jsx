@@ -1,78 +1,100 @@
-import { useState, useEffect } from 'react';
-import {
-  Send,
-  Loader2,
-  Users,
-  CheckCircle,
-  AlertCircle,
-  Info,
-  AlertTriangle,
-} from 'lucide-react';
-import { authApi } from '../../api/authApi';
-import { notificationApi } from '../../api/notificationApi';
-import { Modal } from '../../components/Modal';
+import React, { useState, useEffect } from 'react';
+import { Bell, Send, Users, User, Trash2 } from 'lucide-react';
+import { getAllNotifications, createNotification, deleteNotification } from '../../api/notificationApi';
+import { useNotification } from '../../context/NotificationContext';
+import Modal from '../../components/Modal';
 
-export function AdminNotifications() {
-  const [users, setUsers] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [isSending, setIsSending] = useState(false);
-  const [sentCount, setSentCount] = useState(0);
-
+const AdminNotifications = () => {
+  const { addNotification: addLocalNotification } = useNotification();
+  const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [sending, setSending] = useState(false);
   const [formData, setFormData] = useState({
-    userId: '',
     title: '',
     message: '',
-    type: 'info',
+    type: 'INFO',
+    recipient: 'all'
   });
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const data = await authApi.getAllUsers();
-        setUsers(data);
-      } catch (error) {
-        console.error('Failed to fetch users:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchData();
+    loadNotifications();
   }, []);
 
-  const handleSend = async (e) => {
-    e.preventDefault();
-    setIsSending(true);
-
+  const loadNotifications = async () => {
     try {
-      await notificationApi.sendNotification(formData);
-      setSentCount((prev) => prev + 1);
-      setShowForm(false);
-      setFormData({
-        userId: '',
-        title: '',
-        message: '',
-        type: 'info',
-      });
+      setLoading(true);
+      const data = await getAllNotifications();
+      setNotifications(data);
     } catch (error) {
-      console.error('Failed to send notification:', error);
+      console.error('Error loading notifications:', error);
     } finally {
-      setIsSending(false);
+      setLoading(false);
     }
   };
 
-  const notificationTypes = [
-    { value: 'info', label: 'Information', icon: Info, color: 'text-blue-500' },
-    { value: 'success', label: 'Success', icon: CheckCircle, color: 'text-green-500' },
-    { value: 'warning', label: 'Warning', icon: AlertTriangle, color: 'text-yellow-500' },
-    { value: 'error', label: 'Error', icon: AlertCircle, color: 'text-red-500' },
-  ];
+  const handleSend = async (e) => {
+    e.preventDefault();
+    if (!formData.title || !formData.message) {
+      alert('Please fill all required fields');
+      return;
+    }
 
-  if (isLoading) {
+    try {
+      setSending(true);
+      const notificationData = {
+        title: formData.title,
+        message: formData.message,
+        type: formData.type,
+        userId: formData.recipient === 'all' ? 0 : parseInt(formData.recipient)
+      };
+
+      const newNotification = await createNotification(notificationData);
+      setNotifications([newNotification, ...notifications]);
+      
+      addLocalNotification({
+        title: 'Notification Sent',
+        message: `"${formData.title}" has been sent successfully.`,
+        type: 'SUCCESS'
+      });
+
+      setShowModal(false);
+      setFormData({ title: '', message: '', type: 'INFO', recipient: 'all' });
+    } catch (error) {
+      console.error('Error sending notification:', error);
+      alert('Failed to send notification');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!confirm('Are you sure you want to delete this notification?')) return;
+    
+    try {
+      await deleteNotification(id);
+      setNotifications(notifications.filter(n => n.id !== id));
+    } catch (error) {
+      console.error('Error deleting notification:', error);
+      alert('Failed to delete notification');
+    }
+  };
+
+  const getTypeBadge = (type) => {
+    const styles = {
+      INFO: 'bg-blue-100 text-blue-800',
+      SUCCESS: 'bg-green-100 text-green-800',
+      WARNING: 'bg-yellow-100 text-yellow-800',
+      ERROR: 'bg-red-100 text-red-800',
+      PROMO: 'bg-purple-100 text-purple-800'
+    };
+    return styles[type] || styles.INFO;
+  };
+
+  if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 text-indigo-600 animate-spin" />
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
       </div>
     );
   }
@@ -82,92 +104,136 @@ export function AdminNotifications() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
-          <p className="text-gray-500">Send notifications to customers</p>
+          <h1 className="text-2xl font-bold text-gray-900">Notifications Management</h1>
+          <p className="text-gray-600">Send notifications to users</p>
         </div>
         <button
-          onClick={() => setShowForm(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700"
+          onClick={() => setShowModal(true)}
+          className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
         >
-          <Send className="h-4 w-4" />
+          <Send className="w-5 h-5" />
           Send Notification
         </button>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-          <div className="flex items-center gap-4">
-            <div className="h-12 w-12 bg-indigo-100 rounded-xl flex items-center justify-center">
-              <Users className="h-6 w-6 text-indigo-600" />
-            </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white rounded-xl shadow-sm border p-6">
+          <div className="flex items-center justify-between">
             <div>
-              <p className="text-2xl font-bold text-gray-900">{users.length}</p>
-              <p className="text-sm text-gray-500">Total Recipients</p>
+              <p className="text-sm text-gray-600">Total Sent</p>
+              <p className="text-2xl font-bold text-gray-900">{notifications.length}</p>
+            </div>
+            <div className="bg-blue-100 p-3 rounded-lg">
+              <Bell className="w-6 h-6 text-blue-600" />
             </div>
           </div>
         </div>
-
-        <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-          <div className="flex items-center gap-4">
-            <div className="h-12 w-12 bg-green-100 rounded-xl flex items-center justify-center">
-              <Send className="h-6 w-6 text-green-600" />
-            </div>
+        <div className="bg-white rounded-xl shadow-sm border p-6">
+          <div className="flex items-center justify-between">
             <div>
-              <p className="text-2xl font-bold text-gray-900">{sentCount}</p>
-              <p className="text-sm text-gray-500">Sent This Session</p>
+              <p className="text-sm text-gray-600">Broadcast</p>
+              <p className="text-2xl font-bold text-gray-900">
+                {notifications.filter(n => n.userId === 0).length}
+              </p>
+            </div>
+            <div className="bg-green-100 p-3 rounded-lg">
+              <Users className="w-6 h-6 text-green-600" />
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm border p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Individual</p>
+              <p className="text-2xl font-bold text-gray-900">
+                {notifications.filter(n => n.userId !== 0).length}
+              </p>
+            </div>
+            <div className="bg-purple-100 p-3 rounded-lg">
+              <User className="w-6 h-6 text-purple-600" />
             </div>
           </div>
         </div>
       </div>
 
-      {/* Users List */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div className="p-6 border-b border-gray-100">
-          <h2 className="text-lg font-semibold text-gray-900">Customer List</h2>
-          <p className="text-sm text-gray-500">
-            Select a customer to send a notification
+      {/* Notifications List */}
+      {notifications.length === 0 ? (
+        <div className="bg-white rounded-xl shadow-sm border p-12 text-center">
+          <Bell className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-gray-900 mb-2">No Notifications Sent</h3>
+          <p className="text-gray-600">
+            Send your first notification to users.
           </p>
         </div>
-
-        <div className="divide-y divide-gray-100">
-          {users.map((user) => (
-            <div
-              key={user.id}
-              className="flex items-center justify-between p-4 hover:bg-gray-50"
-            >
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-indigo-600 flex items-center justify-center">
-                  <span className="text-sm font-bold text-white">
-                    {user.name.charAt(0).toUpperCase()}
-                  </span>
-                </div>
-                <div>
-                  <p className="font-medium text-gray-900">{user.name}</p>
-                  <p className="text-sm text-gray-500">{user.email}</p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => {
-                  setFormData({ ...formData, userId: user.id });
-                  setShowForm(true);
-                }}
-                className="px-3 py-1.5 text-sm font-medium text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-              >
-                Send Notification
-              </button>
-            </div>
-          ))}
+      ) : (
+        <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b">
+                <tr>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Title</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Message</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Type</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Recipient</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Date</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {notifications.map((notification) => (
+                  <tr key={notification.id} className="hover:bg-gray-50">
+                    <td className="py-3 px-4">
+                      <span className="font-medium text-gray-900">{notification.title}</span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <p className="text-gray-600 max-w-xs truncate">{notification.message}</p>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${getTypeBadge(notification.type)}`}>
+                        {notification.type}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2">
+                        {notification.userId === 0 ? (
+                          <>
+                            <Users className="w-4 h-4 text-gray-400" />
+                            <span className="text-gray-600">All Users</span>
+                          </>
+                        ) : (
+                          <>
+                            <User className="w-4 h-4 text-gray-400" />
+                            <span className="text-gray-600">User #{notification.userId}</span>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-gray-600">
+                      {new Date(notification.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="py-3 px-4">
+                      <button
+                        onClick={() => handleDelete(notification.id)}
+                        className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Modal Form */}
+      {/* Send Notification Modal */}
       <Modal
-        isOpen={showForm}
-        onClose={() => setShowForm(false)}
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
         title="Send Notification"
-        size="lg"
       >
         <form onSubmit={handleSend} className="space-y-4">
           <div>
@@ -175,19 +241,29 @@ export function AdminNotifications() {
               Recipient
             </label>
             <select
-              value={formData.userId}
-              onChange={(e) =>
-                setFormData({ ...formData, userId: e.target.value })
-              }
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg"
-              required
+              value={formData.recipient}
+              onChange={(e) => setFormData({ ...formData, recipient: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
             >
-              <option value="">Select a user</option>
-              {users.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.name} ({user.email})
-                </option>
-              ))}
+              <option value="all">All Users</option>
+              <option value="2">User (user)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Type
+            </label>
+            <select
+              value={formData.type}
+              onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="INFO">Info</option>
+              <option value="SUCCESS">Success</option>
+              <option value="WARNING">Warning</option>
+              <option value="ERROR">Error</option>
+              <option value="PROMO">Promotional</option>
             </select>
           </div>
 
@@ -198,10 +274,9 @@ export function AdminNotifications() {
             <input
               type="text"
               value={formData.title}
-              onChange={(e) =>
-                setFormData({ ...formData, title: e.target.value })
-              }
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg"
+              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              placeholder="Notification title"
               required
             />
           </div>
@@ -212,11 +287,10 @@ export function AdminNotifications() {
             </label>
             <textarea
               value={formData.message}
-              onChange={(e) =>
-                setFormData({ ...formData, message: e.target.value })
-              }
+              onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               rows={4}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg resize-none"
+              placeholder="Notification message..."
               required
             />
           </div>
@@ -224,32 +298,24 @@ export function AdminNotifications() {
           <div className="flex gap-3 pt-4">
             <button
               type="button"
-              onClick={() => setShowForm(false)}
-              className="flex-1 px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg"
+              onClick={() => setShowModal(false)}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
             >
               Cancel
             </button>
-
             <button
               type="submit"
-              disabled={isSending}
-              className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg disabled:opacity-50 flex items-center justify-center gap-2"
+              disabled={sending}
+              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-blue-400 flex items-center justify-center gap-2"
             >
-              {isSending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Sending...
-                </>
-              ) : (
-                <>
-                  <Send className="h-4 w-4" />
-                  Send Notification
-                </>
-              )}
+              <Send className="w-5 h-5" />
+              {sending ? 'Sending...' : 'Send'}
             </button>
           </div>
         </form>
       </Modal>
     </div>
   );
-}
+};
+
+export default AdminNotifications;

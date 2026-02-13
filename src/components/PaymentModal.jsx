@@ -1,20 +1,9 @@
 import { useState } from 'react';
-import {
-  CreditCard,
-  Loader2,
-  CheckCircle,
-  XCircle,
-  Shield,
-} from 'lucide-react';
-import { Modal } from './Modal';
+import { CreditCard, Loader2, CheckCircle, XCircle, Shield } from 'lucide-react';
+import { Modal } from './Modal.jsx';
 
-export function PaymentModal({
-  isOpen,
-  onClose,
-  policy,
-  onPaymentComplete,
-}) {
-  const [status, setStatus] = useState('idle');
+export function PaymentModal({ isOpen, onClose, policy, onPaymentComplete, onPaymentInitiated }) {
+  const [status, setStatus] = useState('idle'); // idle, processing, success, failed
   const [cardNumber, setCardNumber] = useState('');
   const [expiry, setExpiry] = useState('');
   const [cvv, setCvv] = useState('');
@@ -23,8 +12,12 @@ export function PaymentModal({
     e.preventDefault();
     setStatus('processing');
 
+    if (onPaymentInitiated) {
+      await onPaymentInitiated();
+    }
+
     // Simulate payment processing (2 seconds delay)
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await new Promise(resolve => setTimeout(resolve, 2000));
 
     // Random success/failure (70% success rate)
     const success = Math.random() > 0.3;
@@ -67,45 +60,28 @@ export function PaymentModal({
   if (!policy) return null;
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={handleClose}
-      title="Complete Payment"
-      size="md"
-    >
+    <Modal isOpen={isOpen} onClose={handleClose} title="Complete Payment" size="md">
       {status === 'processing' ? (
         <div className="py-12 text-center">
           <Loader2 className="h-16 w-16 text-indigo-600 animate-spin mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
-            Processing Payment...
-          </h3>
-          <p className="text-gray-500">
-            Please wait while we process your payment.
-          </p>
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">Processing Payment...</h3>
+          <p className="text-gray-500">Please wait while we process your payment.</p>
         </div>
       ) : status === 'success' ? (
         <div className="py-12 text-center">
           <div className="h-16 w-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <CheckCircle className="h-10 w-10 text-green-600" />
           </div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
-            Payment Successful!
-          </h3>
-          <p className="text-gray-500">
-            Your policy has been purchased successfully.
-          </p>
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">Payment Successful!</h3>
+          <p className="text-gray-500">Your policy has been purchased successfully.</p>
         </div>
       ) : status === 'failed' ? (
         <div className="py-12 text-center">
           <div className="h-16 w-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <XCircle className="h-10 w-10 text-red-600" />
           </div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
-            Payment Failed
-          </h3>
-          <p className="text-gray-500">
-            Unable to process your payment. Please try again.
-          </p>
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">Payment Failed</h3>
+          <p className="text-gray-500">Unable to process your payment. Please try again.</p>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -119,9 +95,7 @@ export function PaymentModal({
               <p className="text-sm text-gray-500">{policy.type}</p>
             </div>
             <div className="text-right">
-              <p className="text-lg font-bold text-indigo-600">
-                ${policy.premium}
-              </p>
+              <p className="text-lg font-bold text-indigo-600">₹{policy.premiumAmount ?? policy.premium}</p>
               <p className="text-xs text-gray-500">per month</p>
             </div>
           </div>
@@ -137,9 +111,7 @@ export function PaymentModal({
                 <input
                   type="text"
                   value={cardNumber}
-                  onChange={(e) =>
-                    setCardNumber(formatCardNumber(e.target.value))
-                  }
+                  onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
                   placeholder="1234 5678 9012 3456"
                   className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                   required
@@ -155,9 +127,7 @@ export function PaymentModal({
                 <input
                   type="text"
                   value={expiry}
-                  onChange={(e) =>
-                    setExpiry(formatExpiry(e.target.value))
-                  }
+                  onChange={(e) => setExpiry(formatExpiry(e.target.value))}
                   placeholder="MM/YY"
                   maxLength={5}
                   className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
@@ -171,9 +141,7 @@ export function PaymentModal({
                 <input
                   type="text"
                   value={cvv}
-                  onChange={(e) =>
-                    setCvv(e.target.value.replace(/\D/g, '').slice(0, 3))
-                  }
+                  onChange={(e) => setCvv(e.target.value.replace(/\D/g, '').slice(0, 3))}
                   placeholder="123"
                   maxLength={3}
                   className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
@@ -201,7 +169,7 @@ export function PaymentModal({
               type="submit"
               className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors"
             >
-              Pay ${policy.premium}
+              Pay ₹{policy.premiumAmount ?? policy.premium}
             </button>
           </div>
         </form>
@@ -209,3 +177,5 @@ export function PaymentModal({
     </Modal>
   );
 }
+
+export default PaymentModal;

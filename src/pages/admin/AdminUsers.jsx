@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Users, Search, Mail, Phone, Calendar, Loader2 } from 'lucide-react';
-import { authApi } from '../../api/authApi';
+import { authApi } from '../../api/authApi.js';
 
 export function AdminUsers() {
   const [users, setUsers] = useState([]);
@@ -22,11 +22,11 @@ export function AdminUsers() {
     fetchData();
   }, []);
 
-  const filteredUsers = users.filter(
-    (user) =>
-      user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.email.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredUsers = users.filter(user => {
+    const name = (user.name || user.username || '').toLowerCase();
+    const email = (user.email || user.username || '').toLowerCase();
+    return name.includes(searchTerm.toLowerCase()) || email.includes(searchTerm.toLowerCase());
+  });
 
   if (isLoading) {
     return (
@@ -57,7 +57,6 @@ export function AdminUsers() {
             </div>
           </div>
         </div>
-
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
           <div className="flex items-center gap-4">
             <div className="h-12 w-12 bg-green-100 rounded-xl flex items-center justify-center">
@@ -65,16 +64,11 @@ export function AdminUsers() {
             </div>
             <div>
               <p className="text-2xl font-bold text-gray-900">
-                {
-                  users.filter((u) => {
-                    const created = new Date(u.createdAt);
-                    const now = new Date();
-                    return (
-                      now.getTime() - created.getTime() <
-                      30 * 24 * 60 * 60 * 1000
-                    );
-                  }).length
-                }
+                {users.filter(u => {
+                  const created = new Date(u.createdAt);
+                  const now = new Date();
+                  return now.getTime() - created.getTime() < 30 * 24 * 60 * 60 * 1000;
+                }).length}
               </p>
               <p className="text-sm text-gray-500">New This Month</p>
             </div>
@@ -100,12 +94,8 @@ export function AdminUsers() {
       {filteredUsers.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
           <Users className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
-            No users found
-          </h3>
-          <p className="text-gray-500">
-            Try adjusting your search criteria
-          </p>
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">No users found</h3>
+          <p className="text-gray-500">Try adjusting your search criteria</p>
         </div>
       ) : (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -117,7 +107,7 @@ export function AdminUsers() {
                     User
                   </th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                    Email
+                    Email/Username
                   </th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                     Phone
@@ -130,47 +120,40 @@ export function AdminUsers() {
                   </th>
                 </tr>
               </thead>
-
               <tbody className="divide-y divide-gray-100">
                 {filteredUsers.map((user) => (
-                  <tr key={user.id} className="hover:bg-gray-50">
+                  <tr key={user.id || user.username} className="hover:bg-gray-50">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 rounded-full bg-indigo-600 flex items-center justify-center">
                           <span className="text-sm font-bold text-white">
-                            {user.name.charAt(0).toUpperCase()}
+                            {(user.name || user.username || 'U').charAt(0).toUpperCase()}
                           </span>
                         </div>
-                        <p className="font-medium text-gray-900">
-                          {user.name}
-                        </p>
+                        <p className="font-medium text-gray-900">{user.name || user.username}</p>
                       </div>
                     </td>
-
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2 text-gray-600">
                         <Mail className="h-4 w-4 text-gray-400" />
-                        {user.email}
+                        {user.email || user.username}
                       </div>
                     </td>
-
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2 text-gray-600">
                         <Phone className="h-4 w-4 text-gray-400" />
                         {user.phone || 'Not provided'}
                       </div>
                     </td>
-
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2 text-gray-600">
                         <Calendar className="h-4 w-4 text-gray-400" />
-                        {new Date(user.createdAt).toLocaleDateString()}
+                        {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
                       </div>
                     </td>
-
                     <td className="px-6 py-4">
                       <span className="px-3 py-1 text-xs font-medium bg-indigo-100 text-indigo-700 rounded-full">
-                        {user.role}
+                        {user.role === 'ROLE_USER' ? 'Customer' : user.role === 'ROLE_ADMIN' ? 'Admin' : 'Customer'}
                       </span>
                     </td>
                   </tr>
@@ -183,3 +166,5 @@ export function AdminUsers() {
     </div>
   );
 }
+
+export default AdminUsers;

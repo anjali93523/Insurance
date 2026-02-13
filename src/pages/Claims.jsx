@@ -1,111 +1,111 @@
-import { useState, useEffect } from 'react';
-import {
-  FileText,
-  Clock,
-  CheckCircle,
-  XCircle,
-  Plus,
-  Loader2,
-  Calendar,
-  DollarSign,
-} from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { FileText, Plus, Clock, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useNotifications } from '../context/NotificationContext';
-import { claimApi } from '../api/claimApi';
-import { policyApi } from '../api/policyApi';
-import { Modal } from '../components/Modal';
-import { cn } from '../utils/cn';
+import { useNotification } from '../context/NotificationContext';
+import { getClaimsByUserId, submitClaim } from '../api/claimApi';
+import { getPoliciesByUserId } from '../api/policyApi';
+import Modal from '../components/Modal';
 
-export function Claims() {
+const Claims = () => {
   const { user } = useAuth();
-  const { addNotification } = useNotifications();
-
+  const { addNotification } = useNotification();
   const [claims, setClaims] = useState([]);
   const [userPolicies, setUserPolicies] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showClaimForm, setShowClaimForm] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
-    userPolicyId: '',
+    policyId: '',
     description: '',
-    amount: '',
+    claimAmount: ''
   });
 
   useEffect(() => {
-    const fetchData = async () => {
-      if (!user) return;
-
-      try {
-        const [claimsData, policiesData] = await Promise.all([
-          claimApi.getUserClaims(user.id),
-          policyApi.getUserPolicies(user.id),
-        ]);
-        setClaims(claimsData);
-        setUserPolicies(policiesData);
-      } catch (error) {
-        console.error('Failed to fetch data:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchData();
+    loadData();
   }, [user]);
 
-  const handleSubmitClaim = async (e) => {
-    e.preventDefault();
-    if (!user) return;
-
-    const selectedPolicy = userPolicies.find(
-      (up) => up.id === formData.userPolicyId
-    );
-    if (!selectedPolicy) return;
-
-    setIsSubmitting(true);
+  const loadData = async () => {
     try {
-      const newClaim = await claimApi.submitClaim({
-        userPolicyId: formData.userPolicyId,
-        userId: user.id,
-        userName: user.name,
-        policyName: selectedPolicy.policy.name,
-        description: formData.description,
-        amount: parseFloat(formData.amount),
-      });
-
-      setClaims((prev) => [newClaim, ...prev]);
-
-      await addNotification({
-        title: 'Claim Submitted',
-        message: `Your claim for ${selectedPolicy.policy.name} has been submitted and is pending review.`,
-        type: 'info',
-      });
-
-      setShowClaimForm(false);
-      setFormData({ userPolicyId: '', description: '', amount: '' });
+      setLoading(true);
+      const userId = user?.id || user?.username || 'user';
+      const [claimsData, policiesData] = await Promise.all([
+        getClaimsByUserId(userId),
+        getPoliciesByUserId(userId)
+      ]);
+      setClaims(claimsData);
+      setUserPolicies(policiesData);
     } catch (error) {
-      console.error('Failed to submit claim:', error);
+      console.error('Error loading claims:', error);
     } finally {
-      setIsSubmitting(false);
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!formData.policyId || !formData.description || !formData.claimAmount) {
+      alert('Please fill all fields');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const selectedPolicy = userPolicies.find(p => p.id === parseInt(formData.policyId));
+      
+      const claimData = {
+        policyId: parseInt(formData.policyId),
+        policyNumber: selectedPolicy?.policyNumber,
+        policyType: selectedPolicy?.policyType,
+        userId: user?.id || user?.username || 'user',
+        username: user?.username,
+        description: formData.description,
+        claimAmount: parseFloat(formData.claimAmount)
+      };
+
+      const newClaim = await submitClaim(claimData);
+      setClaims([newClaim, ...claims]);
+      
+      addNotification({
+        title: 'Claim Submitted',
+        message: `Your claim #${newClaim.claimNumber} has been submitted for review.`,
+        type: 'INFO'
+      });
+
+      setShowModal(false);
+      setFormData({ policyId: '', description: '', claimAmount: '' });
+    } catch (error) {
+      console.error('Error submitting claim:', error);
+      alert('Failed to submit claim');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const getStatusIcon = (status) => {
     switch (status) {
-      case 'PENDING':
-        return <Clock className="h-5 w-5 text-yellow-600" />;
       case 'APPROVED':
-        return <CheckCircle className="h-5 w-5 text-green-600" />;
+        return <CheckCircle className="w-5 h-5 text-green-500" />;
       case 'REJECTED':
-        return <XCircle className="h-5 w-5 text-red-600" />;
+        return <XCircle className="w-5 h-5 text-red-500" />;
+      case 'PENDING':
       default:
-        return null;
+        return <Clock className="w-5 h-5 text-yellow-500" />;
     }
   };
 
-  if (isLoading) {
+  const getStatusBadge = (status) => {
+    const styles = {
+      APPROVED: 'bg-green-100 text-green-800',
+      REJECTED: 'bg-red-100 text-red-800',
+      PENDING: 'bg-yellow-100 text-yellow-800'
+    };
+    return styles[status] || styles.PENDING;
+  };
+
+  if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 text-indigo-600 animate-spin" />
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
       </div>
     );
   }
@@ -116,133 +116,84 @@ export function Claims() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">My Claims</h1>
-          <p className="text-gray-500">
-            Submit and track your insurance claims
-          </p>
+          <p className="text-gray-600">Submit and track your insurance claims</p>
         </div>
         <button
-          onClick={() => setShowClaimForm(true)}
+          onClick={() => setShowModal(true)}
           disabled={userPolicies.length === 0}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="w-5 h-5" />
           Submit New Claim
         </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-yellow-50 rounded-xl p-4 border border-yellow-100">
-          <div className="flex items-center gap-3">
-            <Clock className="h-8 w-8 text-yellow-600" />
-            <div>
-              <p className="text-2xl font-bold text-yellow-700">
-                {claims.filter((c) => c.status === 'PENDING').length}
-              </p>
-              <p className="text-sm text-yellow-600">Pending</p>
-            </div>
+      {/* Warning if no policies */}
+      {userPolicies.length === 0 && (
+        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+          <div>
+            <h3 className="font-medium text-yellow-800">No Active Policies</h3>
+            <p className="text-yellow-700 text-sm">
+              You need to purchase a policy before you can submit claims.
+            </p>
           </div>
         </div>
-
-        <div className="bg-green-50 rounded-xl p-4 border border-green-100">
-          <div className="flex items-center gap-3">
-            <CheckCircle className="h-8 w-8 text-green-600" />
-            <div>
-              <p className="text-2xl font-bold text-green-700">
-                {claims.filter((c) => c.status === 'APPROVED').length}
-              </p>
-              <p className="text-sm text-green-600">Approved</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-red-50 rounded-xl p-4 border border-red-100">
-          <div className="flex items-center gap-3">
-            <XCircle className="h-8 w-8 text-red-600" />
-            <div>
-              <p className="text-2xl font-bold text-red-700">
-                {claims.filter((c) => c.status === 'REJECTED').length}
-              </p>
-              <p className="text-sm text-red-600">Rejected</p>
-            </div>
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* Claims List */}
       {claims.length === 0 ? (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
-          <FileText className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
-            No claims yet
-          </h3>
-          <p className="text-gray-500 mb-4">
-            {userPolicies.length === 0
-              ? 'Purchase a policy to submit claims'
-              : 'Submit your first claim when needed'}
+        <div className="bg-white rounded-xl shadow-sm border p-12 text-center">
+          <FileText className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-gray-900 mb-2">No Claims Yet</h3>
+          <p className="text-gray-600">
+            When you submit a claim, it will appear here.
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-gray-50 border-b border-gray-100">
+              <thead className="bg-gray-50 border-b">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                    Claim Details
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                    Amount
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                    Submitted
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                    Status
-                  </th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Claim #</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Policy</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Description</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Amount</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Status</th>
+                  <th className="text-left py-3 px-4 font-medium text-gray-700">Date</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y">
                 {claims.map((claim) => (
                   <tr key={claim.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4">
-                      <p className="font-medium text-gray-900">
-                        {claim.policyName}
-                      </p>
-                      <p className="text-sm text-gray-500 line-clamp-1">
-                        {claim.description}
-                      </p>
+                    <td className="py-3 px-4">
+                      <span className="font-medium text-gray-900">{claim.claimNumber}</span>
                     </td>
-
-                    <td className="px-6 py-4 font-semibold text-gray-900">
-                      <div className="flex items-center gap-1">
-                        <DollarSign className="h-4 w-4 text-gray-400" />
-                        {claim.amount.toLocaleString()}
+                    <td className="py-3 px-4">
+                      <div>
+                        <p className="font-medium text-gray-900">{claim.policyNumber}</p>
+                        <p className="text-sm text-gray-500">{claim.policyType}</p>
                       </div>
                     </td>
-
-                    <td className="px-6 py-4 text-sm text-gray-500">
-                      <div className="flex items-center gap-1">
-                        <Calendar className="h-4 w-4" />
-                        {new Date(claim.submittedAt).toLocaleDateString()}
-                      </div>
+                    <td className="py-3 px-4">
+                      <p className="text-gray-600 max-w-xs truncate">{claim.description}</p>
                     </td>
-
-                    <td className="px-6 py-4">
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full',
-                          claim.status === 'PENDING' &&
-                            'bg-yellow-100 text-yellow-700',
-                          claim.status === 'APPROVED' &&
-                            'bg-green-100 text-green-700',
-                          claim.status === 'REJECTED' &&
-                            'bg-red-100 text-red-700'
-                        )}
-                      >
-                        {getStatusIcon(claim.status)}
-                        {claim.status}
+                    <td className="py-3 px-4">
+                      <span className="font-medium text-gray-900">
+                        ₹${claim.claimAmount?.toLocaleString()}
                       </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2">
+                        {getStatusIcon(claim.status)}
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(claim.status)}`}>
+                          {claim.status}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-gray-600">
+                      {new Date(claim.submissionDate).toLocaleDateString()}
                     </td>
                   </tr>
                 ))}
@@ -252,70 +203,58 @@ export function Claims() {
         </div>
       )}
 
-      {/* Claim Form Modal */}
+      {/* Submit Claim Modal */}
       <Modal
-        isOpen={showClaimForm}
-        onClose={() => setShowClaimForm(false)}
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
         title="Submit New Claim"
-        size="lg"
       >
-        <form onSubmit={handleSubmitClaim} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
               Select Policy
             </label>
             <select
-              value={formData.userPolicyId}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  userPolicyId: e.target.value,
-                })
-              }
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white"
+              value={formData.policyId}
+              onChange={(e) => setFormData({ ...formData, policyId: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               required
             >
-              <option value="">Choose a policy</option>
-              {userPolicies.map((up) => (
-                <option key={up.id} value={up.id}>
-                  {up.policy.name} - {up.policy.type}
+              <option value="">Choose a policy...</option>
+              {userPolicies.map((policy) => (
+                <option key={policy.id} value={policy.id}>
+                  {policy.policyNumber} - {policy.policyType} (Coverage: ₹{policy.coverageAmount?.toLocaleString()})
                 </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
-              Claim Amount ($)
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Claim Amount (₹)
             </label>
             <input
               type="number"
-              value={formData.amount}
-              onChange={(e) =>
-                setFormData({ ...formData, amount: e.target.value })
-              }
-              min="1"
+              value={formData.claimAmount}
+              onChange={(e) => setFormData({ ...formData, claimAmount: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               placeholder="Enter claim amount"
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+              min="0"
+              step="0.01"
               required
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
               Description
             </label>
             <textarea
-              rows={4}
               value={formData.description}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  description: e.target.value,
-                })
-              }
+              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              rows={4}
               placeholder="Describe the reason for your claim..."
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none resize-none"
               required
             />
           </div>
@@ -323,29 +262,23 @@ export function Claims() {
           <div className="flex gap-3 pt-4">
             <button
               type="button"
-              onClick={() => setShowClaimForm(false)}
-              className="flex-1 px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200"
+              onClick={() => setShowModal(false)}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
             >
               Cancel
             </button>
-
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-2"
+              disabled={submitting}
+              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-blue-400"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Submitting...
-                </>
-              ) : (
-                'Submit Claim'
-              )}
+              {submitting ? 'Submitting...' : 'Submit Claim'}
             </button>
           </div>
         </form>
       </Modal>
     </div>
   );
-}
+};
+
+export default Claims;

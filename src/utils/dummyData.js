@@ -164,7 +164,39 @@ export const dummyClaims = [
     processedAt: '2024-09-25T16:30:00Z',
   },
 ];
-
+// Add ticket data
+export const dummyTickets = [
+  {
+    id: 't1',
+    raisedBy: 'user@insurance.com',
+    policyId: 'p1',
+    type: 'ISSUE',
+    subject: 'Claim delay issue',
+    description: 'My claim has been pending for more than 2 weeks without any update.',
+    createdAt: new Date(Date.now() - 86400000).toISOString(),
+    updatedAt: new Date(Date.now() - 86400000).toISOString(),
+  },
+  {
+    id: 't2',
+    raisedBy: 'user@insurance.com',
+    policyId: 'p2',
+    type: 'POLICY_CHANGE',
+    subject: 'Address update request',
+    description: 'I need to update my address from Mumbai to Pune due to relocation.',
+    createdAt: new Date(Date.now() - 172800000).toISOString(),
+    updatedAt: new Date(Date.now() - 86400000).toISOString(),
+  },
+  {
+    id: 't3',
+    raisedBy: 'admin@insurance.com',
+    policyId: 'p3',
+    type: 'ISSUE',
+    subject: 'Premium calculation error',
+    description: 'The premium shown in my dashboard does not match the policy document.',
+    createdAt: new Date(Date.now() - 259200000).toISOString(),
+    updatedAt: new Date(Date.now() - 172800000).toISOString(),
+  },
+];
 // Dummy Notifications
 export const dummyNotifications = [
   {

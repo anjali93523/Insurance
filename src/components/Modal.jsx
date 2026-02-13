@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 
 const sizeClasses = {
   sm: 'max-w-sm',
@@ -40,7 +40,7 @@ export function Modal({ isOpen, onClose, title, children, size = 'md' }) {
       {/* Modal content */}
       <div
         className={cn(
-          'relative w-full bg-white rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200',
+          'relative w-full bg-white rounded-xl shadow-xl overflow-hidden',
           sizeClasses[size]
         )}
       >
@@ -63,3 +63,5 @@ export function Modal({ isOpen, onClose, title, children, size = 'md' }) {
     </div>
   );
 }
+
+export default Modal;

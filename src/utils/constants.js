@@ -35,3 +35,17 @@ export const STORAGE_KEYS = {
   USER: 'insurance_user',
   TOKEN: 'insurance_token',
 };
+
+
+// Add these exports
+export const TICKET_TYPES = {
+  ISSUE: 'ISSUE',
+  POLICY_CHANGE: 'POLICY_CHANGE',
+};
+
+export const TICKET_STATUS = {
+  OPEN: 'OPEN',
+  IN_PROGRESS: 'IN_PROGRESS',
+  RESOLVED: 'RESOLVED',
+  CLOSED: 'CLOSED',
+};

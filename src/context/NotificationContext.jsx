@@ -1,97 +1,110 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { notificationApi } from '../api/notificationApi';
-import { useAuth } from '../context/AuthContext';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { getNotificationsByUserId, markAsRead as markAsReadApi, markAllAsRead as markAllAsReadApi, addLocalNotification } from '../api/notificationApi';
+import { useAuth } from './AuthContext';
 
-const NotificationContext = createContext(undefined);
+const NotificationContext = createContext(null);
 
-export function NotificationProvider({ children }) {
+export const useNotification = () => {
+  const context = useContext(NotificationContext);
+  if (!context) {
+    throw new Error('useNotification must be used within NotificationProvider');
+  }
+  return context;
+};
+
+export const NotificationProvider = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const unreadCount = notifications.filter(n => !n.isRead).length;
-
-  const refreshNotifications = useCallback(async () => {
-    if (!user) return;
-
-    setIsLoading(true);
-    try {
-      const data = await notificationApi.getUserNotifications(user.id);
-      setNotifications(data);
-    } catch (error) {
-      console.error('Failed to fetch notifications:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [user]);
-
+  // Load notifications when user logs in
   useEffect(() => {
     if (isAuthenticated && user) {
-      refreshNotifications();
+      loadNotifications();
     } else {
       setNotifications([]);
     }
-  }, [isAuthenticated, user, refreshNotifications]);
+  }, [isAuthenticated, user]);
 
-  const addNotification = async (data) => {
+  const loadNotifications = async () => {
     if (!user) return;
-
+    
     try {
-      const newNotification = await notificationApi.createNotification({
-        userId: user.id,
-        ...data,
-      });
-      setNotifications(prev => [newNotification, ...prev]);
+      setLoading(true);
+      const userId = user.id || user.username || 1;
+      const data = await getNotificationsByUserId(userId);
+      setNotifications(data);
     } catch (error) {
-      console.error('Failed to add notification:', error);
+      console.error('Error loading notifications:', error);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const markAsRead = async (id) => {
+  // Add a new notification locally
+  const addNotification = useCallback((notification) => {
+    const newNotification = addLocalNotification({
+      ...notification,
+      userId: user?.id || 1
+    });
+    setNotifications(prev => [newNotification, ...prev]);
+  }, [user]);
+
+  // Mark single notification as read
+  const markAsRead = useCallback(async (id) => {
     try {
-      await notificationApi.markAsRead(id);
+      await markAsReadApi(id);
       setNotifications(prev =>
-        prev.map(n => (n.id === id ? { ...n, isRead: true } : n))
+        prev.map(n => n.id === id ? { ...n, isRead: true } : n)
       );
     } catch (error) {
-      console.error('Failed to mark as read:', error);
+      console.error('Error marking as read:', error);
     }
-  };
+  }, []);
 
-  const markAllAsRead = async () => {
-    if (!user) return;
-
+  // Mark all notifications as read
+  const markAllAsRead = useCallback(async () => {
     try {
-      await notificationApi.markAllAsRead(user.id);
+      const userId = user?.id || user?.username;
+      await markAllAsReadApi(userId);
       setNotifications(prev =>
         prev.map(n => ({ ...n, isRead: true }))
       );
     } catch (error) {
-      console.error('Failed to mark all as read:', error);
+      console.error('Error marking all as read:', error);
     }
+  }, [user]);
+
+  // Clear/remove a notification
+  const clearNotification = useCallback((id) => {
+    setNotifications(prev => prev.filter(n => n.id !== id));
+  }, []);
+
+  // Clear all notifications
+  const clearAllNotifications = useCallback(() => {
+    setNotifications([]);
+  }, []);
+
+  // Get unread count
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+
+  const value = {
+    notifications,
+    loading,
+    unreadCount,
+    addNotification,
+    markAsRead,
+    markAllAsRead,
+    clearNotification,
+    clearAllNotifications,
+    refreshNotifications: loadNotifications
   };
 
   return (
-    <NotificationContext.Provider
-      value={{
-        notifications,
-        unreadCount,
-        isLoading,
-        addNotification,
-        markAsRead,
-        markAllAsRead,
-        refreshNotifications,
-      }}
-    >
+    <NotificationContext.Provider value={value}>
       {children}
     </NotificationContext.Provider>
   );
-}
+};
 
-export function useNotifications() {
-  const context = useContext(NotificationContext);
-  if (context === undefined) {
-    throw new Error('useNotifications must be used within a NotificationProvider');
-  }
-  return context;
-}
+export default NotificationProvider;

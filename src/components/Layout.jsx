@@ -1,9 +1,8 @@
-import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
-import { Navbar } from './NavBar';
-import { Sidebar } from './Sidebar';
+import React, { useState } from 'react';
+import Navbar from './Navbar';
+import Sidebar from './Sidebar';
 
-export function Layout() {
+const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
@@ -14,9 +13,11 @@ export function Layout() {
         <Navbar onMenuClick={() => setSidebarOpen(true)} />
         
         <main className="p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          {children}
         </main>
       </div>
     </div>
   );
-}
+};
+
+export default Layout;

@@ -12,8 +12,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { authApi } from '../../api/authApi';
-import { policyApi } from '../../api/policyApi';
-import { claimApi } from '../../api/claimApi';
+import policyApi from '../../api/policyApi';
+import claimApi from '../../api/claimApi';
+import { getAllPayments } from '../../api/paymentApi';
 import { cn } from '../../utils/cn';
 
 export function AdminDashboard() {
@@ -31,7 +32,7 @@ export function AdminDashboard() {
             authApi.getAllUsers(),
             policyApi.getAllPolicies(),
             claimApi.getAllClaims(),
-            policyApi.getAllPayments(),
+            getAllPayments(),
           ]);
 
         setUsers(usersData);
@@ -75,7 +76,7 @@ export function AdminDashboard() {
     },
     {
       name: 'Total Revenue',
-      value: `$${payments
+      value: `₹${payments
         .filter((p) => p.status === 'SUCCESS')
         .reduce((sum, p) => sum + p.amount, 0)
         .toLocaleString()}`,
@@ -181,7 +182,7 @@ export function AdminDashboard() {
 
               <div className="text-right">
                 <p className="font-semibold text-gray-900">
-                  ${claim.amount.toLocaleString()}
+                  ₹{claim.amount.toLocaleString()}
                 </p>
                 <span
                   className={cn(
@@ -204,3 +205,5 @@ export function AdminDashboard() {
     </div>
   );
 }
+
+export default AdminDashboard;
